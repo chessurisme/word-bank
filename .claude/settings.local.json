@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -Command \"\\(Get-Item 'c:\\\\Users\\\\kylea\\\\OneDrive\\\\Desktop\\\\Projects\\\\word-bank\\\\favicon.ico'\\).Length\")"
+    ]
+  }
+}

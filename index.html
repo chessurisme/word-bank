@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<title>Word Bank</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<link rel="stylesheet" href="style.css" />
+		<link rel="icon" href="./favicons/favicon.ico" />
+		<link rel="manifest" href="manifest.json" />
+		<link rel="apple-touch-icon" href="./favicons/apple-touch-icon.png" />
+		<meta name="theme-color" content="#2c453e" />
+	</head>
+	<body>
+		<div class="wrap">
+			<div class="eyebrow">Vol. I — Personal Index</div>
+			<h1>Word Bank</h1>
+			<p class="subhead">A card catalog for words worth keeping</p>
+
+			<div class="card">
+				<p class="field-label">Word</p>
+				<div class="input-row">
+					<input id="wordInput" type="text" placeholder="type a word…" autocomplete="off" />
+				</div>
+				<div class="btn-row">
+					<button class="btn-secondary" id="searchBtn">Search</button>
+					<button class="btn-primary" id="addBtn">Add</button>
+				</div>
+
+				<div id="result"></div>
+			</div>
+
+			<div class="link-row">
+				<button class="showall" id="showAllLink">Show All Words</button>
+				<span class="sep">·</span>
+				<button class="showall" id="bulkAddLink">Bulk Add Words</button>
+			</div>
+
+			<div id="drawer">
+				<div class="drawer-inner">
+					<p class="drawer-title"><span>All entries</span><span id="wordCount">0</span></p>
+					<div id="wordGrid" class="word-grid"></div>
+				</div>
+			</div>
+
+			<div id="bulkDrawer">
+				<div class="drawer-inner">
+					<p class="drawer-title"><span>Bulk add</span></p>
+					<textarea id="bulkTextarea" placeholder="apple, brevity, cascade&#10;or one word per line…"></textarea>
+					<p class="bulk-hint">Separate words with commas, new lines, or both.</p>
+					<div class="bulk-actions">
+						<button class="btn-primary" id="bulkAddBtn">Add All</button>
+					</div>
+					<div id="bulkSummary"></div>
+				</div>
+			</div>
+
+			<p class="note" id="storageNote">Stored in this session's memory only — the catalog resets on reload.</p>
+		</div>
+
+		<script>
+			// Words are persisted to localStorage under this key. If localStorage isn't
+			// available (e.g. a sandboxed preview), we fall back to an in-memory array
+			// so the app still works for the current session.
+			const STORAGE_KEY = "wordbank.words";
+
+			function storageAvailable() {
+				try {
+					const t = "__wb_test__";
+					localStorage.setItem(t, "1");
+					localStorage.removeItem(t);
+					return true;
+				} catch (e) {
+					return false;
+				}
+			}
+
+			const hasStorage = storageAvailable();
+
+			function loadWords() {
+				if (!hasStorage) return [];
+				try {
+					const raw = localStorage.getItem(STORAGE_KEY);
+					const parsed = raw ? JSON.parse(raw) : [];
+					return Array.isArray(parsed) ? parsed : [];
+				} catch (e) {
+					return [];
+				}
+			}
+
+			function saveWords() {
+				if (!hasStorage) return;
+				try {
+					localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
+				} catch (e) {
+					// storage full or blocked; fail silently, data stays in memory
+				}
+			}
+
+			let words = loadWords();
+
+			const input = document.getElementById("wordInput");
+			const resultEl = document.getElementById("result");
+			const drawer = document.getElementById("drawer");
+			const wordGrid = document.getElementById("wordGrid");
+			const wordCount = document.getElementById("wordCount");
+			const showAllLink = document.getElementById("showAllLink");
+
+			const bulkDrawer = document.getElementById("bulkDrawer");
+			const bulkAddLink = document.getElementById("bulkAddLink");
+			const bulkTextarea = document.getElementById("bulkTextarea");
+			const bulkSummary = document.getElementById("bulkSummary");
+			const bulkAddBtn = document.getElementById("bulkAddBtn");
+
+			const storageNote = document.getElementById("storageNote");
+			if (storageNote) {
+				storageNote.textContent = hasStorage
+					? "Saved to this browser\u2019s local storage \u2014 your words will still be here next time."
+					: "Local storage isn\u2019t available in this preview, so words are kept in memory only for now.";
+			}
+
+			function normalize(w) {
+				return w.trim().toLowerCase();
+			}
+
+			function findWord(w) {
+				const n = normalize(w);
+				return words.find((x) => normalize(x) === n);
+			}
+
+			function renderResult(html, cls) {
+				resultEl.innerHTML = `<div class="result-box ${cls}">${html}</div>`;
+			}
+
+			function clearResult() {
+				resultEl.innerHTML = "";
+			}
+
+			function doSearch() {
+				const val = input.value.trim();
+				if (!val) {
+					renderResult("Type a word to search first.", "result-empty");
+					return;
+				}
+				const match = findWord(val);
+				if (match) {
+					renderResult(`<span>"${escapeHtml(match)}" is already in your word bank.</span>`, "result-found");
+				} else {
+					renderResult(
+						`<span class="msg">"${escapeHtml(val)}" isn't in your word bank yet.</span>
+         <button class="add-inline" id="addFromSearch">Do you want to add it in the word bank?</button>`,
+						"result-missing",
+					);
+					document.getElementById("addFromSearch").addEventListener("click", () => {
+						addWord(val, true);
+					});
+				}
+			}
+
+			function addWord(rawValue, fromSearch) {
+				const val = (rawValue !== undefined ? rawValue : input.value).trim();
+				if (!val) {
+					renderResult("Type a word before adding.", "result-empty");
+					return;
+				}
+				if (findWord(val)) {
+					renderResult(`<span>"${escapeHtml(val)}" is already in your word bank.</span>`, "result-found");
+					return;
+				}
+				words.push(val);
+				saveWords();
+				renderDrawer();
+				renderResult(`<span>Added "${escapeHtml(val)}" to your word bank.</span>`, "result-added");
+				if (!fromSearch) {
+					input.value = "";
+					input.focus();
+				}
+			}
+
+			function bulkAdd() {
+				const raw = bulkTextarea.value;
+				const candidates = raw
+					.split(/[\n,]+/)
+					.map((w) => w.trim())
+					.filter((w) => w.length > 0);
+
+				if (candidates.length === 0) {
+					bulkSummary.innerHTML = `<div class="bulk-summary skipped">Type or paste some words first.</div>`;
+					return;
+				}
+
+				const added = [];
+				const skippedDupes = [];
+				const seenThisBatch = new Set();
+
+				candidates.forEach((w) => {
+					const n = normalize(w);
+					if (findWord(w) || seenThisBatch.has(n)) {
+						skippedDupes.push(w);
+						return;
+					}
+					seenThisBatch.add(n);
+					words.push(w);
+					added.push(w);
+				});
+
+				if (added.length) {
+					saveWords();
+				}
+				renderDrawer();
+
+				let summary = `<div class="bulk-summary">Added ${added.length} word${added.length === 1 ? "" : "s"}.`;
+				if (skippedDupes.length) {
+					summary += ` <span class="skipped">Skipped ${skippedDupes.length} already in the bank (${skippedDupes.slice(0, 5).map(escapeHtml).join(", ")}${skippedDupes.length > 5 ? "…" : ""}).</span>`;
+				}
+				summary += `</div>`;
+				bulkSummary.innerHTML = summary;
+
+				if (added.length) {
+					bulkTextarea.value = "";
+				}
+			}
+
+			function removeWord(w) {
+				words = words.filter((x) => x !== w);
+				saveWords();
+				renderDrawer();
+			}
+
+			function renderDrawer() {
+				wordCount.textContent = words.length;
+				if (words.length === 0) {
+					wordGrid.innerHTML = '<div class="empty-drawer">No words filed yet.</div>';
+					return;
+				}
+				const sorted = [...words].sort((a, b) => a.localeCompare(b));
+				wordGrid.innerHTML = sorted
+					.map(
+						(w) => `
+      <div class="word-chip">
+        ${escapeHtml(w)}
+        <button class="remove" title="Remove" data-word="${escapeHtml(w)}">×</button>
+      </div>
+    `,
+					)
+					.join("");
+				wordGrid.querySelectorAll(".remove").forEach((btn) => {
+					btn.addEventListener("click", () => removeWord(btn.dataset.word));
+				});
+			}
+
+			function escapeHtml(str) {
+				const d = document.createElement("div");
+				d.textContent = str;
+				return d.innerHTML;
+			}
+
+			document.getElementById("searchBtn").addEventListener("click", doSearch);
+			document.getElementById("addBtn").addEventListener("click", () => addWord());
+			input.addEventListener("keydown", (e) => {
+				if (e.key === "Enter") doSearch();
+			});
+
+			showAllLink.addEventListener("click", () => {
+				const open = drawer.classList.toggle("open");
+				showAllLink.textContent = open ? "Hide All Words" : "Show All Words";
+				if (open) renderDrawer();
+				if (open && bulkDrawer.classList.contains("open")) {
+					bulkDrawer.classList.remove("open");
+					bulkAddLink.textContent = "Bulk Add Words";
+				}
+			});
+
+			bulkAddLink.addEventListener("click", () => {
+				const open = bulkDrawer.classList.toggle("open");
+				bulkAddLink.textContent = open ? "Hide Bulk Add" : "Bulk Add Words";
+				if (open) {
+					bulkTextarea.focus();
+				} else {
+					bulkSummary.innerHTML = "";
+				}
+				if (open && drawer.classList.contains("open")) {
+					drawer.classList.remove("open");
+					showAllLink.textContent = "Show All Words";
+				}
+			});
+
+			bulkAddBtn.addEventListener("click", bulkAdd);
+
+			renderDrawer();
+
+			if ("serviceWorker" in navigator) {
+				window.addEventListener("load", () => {
+					navigator.serviceWorker.register("service-worker.js").catch(() => {});
+				});
+			}
+		</script>
+	</body>
+</html>

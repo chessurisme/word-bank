@@ -1,0 +1,30 @@
+{
+	"name": "Word Bank",
+	"short_name": "Word Bank",
+	"description": "A card catalog for words worth keeping",
+	"start_url": "./index.html",
+	"scope": "./",
+	"display": "standalone",
+	"background_color": "#efe8d8",
+	"theme_color": "#2c453e",
+	"orientation": "portrait",
+	"icons": [
+		{
+			"src": "favicons/favicon.ico",
+			"sizes": "48x48",
+			"type": "image/x-icon"
+		},
+		{
+			"src": "favicons/android-chrome-192x192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "favicons/android-chrome-512x512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		}
+	]
+}
