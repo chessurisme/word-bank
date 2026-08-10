@@ -19,7 +19,17 @@
 			<div class="card">
 				<p class="field-label">Word</p>
 				<div class="input-row">
-					<input id="wordInput" type="text" placeholder="type a word…" autocomplete="off" />
+					<input
+						id="wordInput"
+						type="text"
+						placeholder="type a word…"
+						autocomplete="off"
+						role="combobox"
+						aria-expanded="false"
+						aria-autocomplete="list"
+						aria-controls="suggestions"
+					/>
+					<ul id="suggestions" class="suggestions" role="listbox"></ul>
 				</div>
 				<div class="btn-row">
 					<button class="btn-secondary" id="searchBtn">Search</button>
@@ -99,6 +109,7 @@
 			let words = loadWords();
 
 			const input = document.getElementById("wordInput");
+			const suggestionsEl = document.getElementById("suggestions");
 			const resultEl = document.getElementById("result");
 			const drawer = document.getElementById("drawer");
 			const wordGrid = document.getElementById("wordGrid");
@@ -135,7 +146,64 @@
 				resultEl.innerHTML = "";
 			}
 
+			let currentSuggestions = [];
+			let activeIndex = -1;
+
+			function getSuggestions(query) {
+				const n = normalize(query);
+				if (!n) return [];
+				return words
+					.filter((w) => normalize(w).startsWith(n) && normalize(w) !== n)
+					.sort((a, b) => a.localeCompare(b))
+					.slice(0, 8);
+			}
+
+			function renderSuggestions() {
+				currentSuggestions = getSuggestions(input.value);
+				activeIndex = -1;
+				if (currentSuggestions.length === 0) {
+					closeSuggestions();
+					return;
+				}
+				const queryLen = input.value.trim().length;
+				suggestionsEl.innerHTML = currentSuggestions
+					.map((w, i) => {
+						const html = `<mark>${escapeHtml(w.slice(0, queryLen))}</mark>${escapeHtml(w.slice(queryLen))}`;
+						return `<li role="option" data-index="${i}">${html}</li>`;
+					})
+					.join("");
+				suggestionsEl.classList.add("open");
+				input.setAttribute("aria-expanded", "true");
+			}
+
+			function closeSuggestions() {
+				suggestionsEl.classList.remove("open");
+				suggestionsEl.innerHTML = "";
+				input.setAttribute("aria-expanded", "false");
+				currentSuggestions = [];
+				activeIndex = -1;
+			}
+
+			function setActiveSuggestion(i) {
+				const items = suggestionsEl.querySelectorAll("li");
+				items.forEach((el) => el.classList.remove("active"));
+				if (i >= 0 && i < items.length) {
+					items[i].classList.add("active");
+					items[i].scrollIntoView({ block: "nearest" });
+				}
+				activeIndex = i;
+			}
+
+			function selectSuggestion(i) {
+				const w = currentSuggestions[i];
+				if (!w) return;
+				input.value = w;
+				closeSuggestions();
+				input.focus();
+			}
+
 			function doSearch() {
+				closeSuggestions();
 				const val = input.value.trim();
 				if (!val) {
 					renderResult("Type a word to search first.", "result-empty");
@@ -157,6 +225,7 @@
 			}
 
 			function addWord(rawValue, fromSearch) {
+				closeSuggestions();
 				const val = (rawValue !== undefined ? rawValue : input.value).trim();
 				if (!val) {
 					renderResult("Type a word before adding.", "result-empty");
@@ -256,8 +325,42 @@
 
 			document.getElementById("searchBtn").addEventListener("click", doSearch);
 			document.getElementById("addBtn").addEventListener("click", () => addWord());
+
+			input.addEventListener("input", renderSuggestions);
+
 			input.addEventListener("keydown", (e) => {
+				if (suggestionsEl.classList.contains("open")) {
+					if (e.key === "ArrowDown") {
+						e.preventDefault();
+						setActiveSuggestion(Math.min(activeIndex + 1, currentSuggestions.length - 1));
+						return;
+					}
+					if (e.key === "ArrowUp") {
+						e.preventDefault();
+						setActiveSuggestion(Math.max(activeIndex - 1, 0));
+						return;
+					}
+					if (e.key === "Escape") {
+						closeSuggestions();
+						return;
+					}
+					if (e.key === "Enter" && activeIndex >= 0) {
+						e.preventDefault();
+						selectSuggestion(activeIndex);
+						return;
+					}
+				}
 				if (e.key === "Enter") doSearch();
+			});
+
+			suggestionsEl.addEventListener("click", (e) => {
+				const li = e.target.closest("li");
+				if (!li) return;
+				selectSuggestion(Number(li.dataset.index));
+			});
+
+			document.addEventListener("click", (e) => {
+				if (!e.target.closest(".input-row")) closeSuggestions();
 			});
 
 			showAllLink.addEventListener("click", () => {

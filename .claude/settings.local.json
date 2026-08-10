@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(powershell -Command \"\\(Get-Item 'c:\\\\Users\\\\kylea\\\\OneDrive\\\\Desktop\\\\Projects\\\\word-bank\\\\favicon.ico'\\).Length\")"
+      "Bash(powershell -Command \"\\(Get-Item 'c:\\\\Users\\\\kylea\\\\OneDrive\\\\Desktop\\\\Projects\\\\word-bank\\\\favicon.ico'\\).Length\")",
+      "Bash(npm ls *)",
+      "Bash(npx --yes playwright --version)",
+      "Bash(npx --yes playwright install chromium --with-deps)"
     ]
   }
 }
